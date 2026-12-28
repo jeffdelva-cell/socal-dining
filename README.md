@@ -1,1 +1,1 @@
-# social-dining
+# socal-dining
