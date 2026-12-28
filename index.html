@@ -1,855 +1,836 @@
 <!DOCTYPE html>
+<!--
+  README: SoCal Dining Playbook
+  * Data comes from the Excel workbook named in WORKBOOK_FILE (first line of the script), kept in this folder.
+  * Best way to open: run   python -m http.server 8000   in this folder, then go to http://localhost:8000
+    Save the workbook in Excel and refresh the page to see changes.
+  * Opened by double-click (file://), browsers block reading the .xlsx automatically. Use the ⟳ button to
+    pick the workbook; it is remembered in this browser until you pick it again.
+  * The page never writes to Excel. "Mark vetted" is saved in this browser only.
+-->
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SoCal Dining Playbook</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-  <style>
-    /* Theme tokens match the JARVIS HUD (hud.html): near-black teal, cyan ink, bracketed panels. */
-    :root {
-      --bg: #040a0e; --panel: #061015; --panel2: #040c11; --border: #0f2a36; --border-b: #1a5c7a;
-      --pri: #00e0ff; --pri-ghost: rgba(0, 224, 255, .08);
-      --text: #c9f3fa; --text-med: #6fb3c4; --text-dim: #3f8496;
-      --good: #2fd58a; --violet: #a89af0;
-      --fd: 'Space Mono', 'IBM Plex Mono', monospace;
-      --fb: 'IBM Plex Sans', system-ui, sans-serif;
-      --fm: 'IBM Plex Mono', ui-monospace, monospace;
-      color-scheme: dark;
-    }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoCal Dining Playbook</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23050D12' stroke='%2322D3EE' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2322D3EE'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<style>
+:root {
+  --bg: #050D12; --panel: #0A1A22; --cyan: #22D3EE; --border: #164E5E; --text: #CBD5E1;
+  --muted: #5B8A99; --green: #4ADE80; --purple: #A78BFA;
+  --hit: #0C3340; --dim: #2A4652; --field: #07141B;
+  --mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --sans: "Noto Sans", "Segoe UI", system-ui, sans-serif;
+  --fade: 180ms ease;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; color: var(--text); font: 13px/1.4 var(--sans);
+  background:
+    linear-gradient(rgba(34,211,238,.028) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(34,211,238,.028) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--bg);
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.lbl { font: 400 11.5px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #7FB0BF; }
 
-    * { box-sizing: border-box; }
+/* ---------- header ---------- */
+.top {
+  display: flex; align-items: center; min-height: 67px; padding: 7px 18px;
+  border-bottom: 1px solid rgba(34,211,238,.55); background: rgba(5,13,18,.9);
+  box-shadow: 0 0 14px rgba(34,211,238,.18);
+}
+.brand { display: flex; align-items: center; gap: 15px; }
+.logo {
+  flex: none; width: 41px; height: 41px; border: 1px solid #2C7F92; border-radius: 50%;
+  display: grid; place-items: center; background: radial-gradient(circle, rgba(34,211,238,.4), rgba(34,211,238,.06) 65%);
+  box-shadow: 0 0 14px rgba(34,211,238,.25);
+}
+.logo i { width: 10px; height: 10px; border-radius: 50%; background: #7DF3FF; box-shadow: 0 0 6px 2px var(--cyan), 0 0 16px 4px rgba(34,211,238,.7); }
+h1 { margin: 0; font: 700 22px/1.2 var(--mono); letter-spacing: .2em; color: var(--cyan); text-shadow: 0 0 14px rgba(34,211,238,.45); white-space: nowrap; }
+.brand .lbl { margin-top: 2px; }
+.icon-btn {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--muted); font-size: 16px;
+}
+.icon-btn:hover { color: var(--cyan); border-color: var(--cyan); }
+.tools { display: flex; gap: 8px; margin: 0 auto 0 20px; }
+.block { padding: 0 29px; border-left: 1px solid #24606F; min-height: 45px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.block.first { border-left: 0; }
+.block:last-child { padding-right: 0; }
+#locBtn {
+  display: flex; align-items: center; gap: 10px; padding: 5px 15px; border: 1px solid var(--cyan); border-radius: 5px;
+  background: rgba(34,211,238,.07); color: #E6F6FA; font-size: 15px; white-space: nowrap; box-shadow: 0 0 10px rgba(34,211,238,.2);
+}
+#locBtn:hover { background: rgba(34,211,238,.18); }
+#locBtn svg { color: var(--cyan); }
+#locBtn[aria-busy="true"] { opacity: .6; }
+#results { font-size: 15px; color: #E6F6FA; }
+#clock { font: 700 17px/1.3 var(--mono); letter-spacing: .06em; color: var(--cyan); text-shadow: 0 0 10px rgba(34,211,238,.4); }
 
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 12px 16px;
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 60% 40% at 50% -10%, rgba(0, 224, 255, .08), transparent 60%),
-        linear-gradient(rgba(0, 224, 255, .035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 224, 255, .035) 1px, transparent 1px);
-      background-size: auto, 32px 32px, 32px 32px;
-      color: var(--text);
-      font-family: var(--fb);
-      font-size: 13px;
-      line-height: 1.45;
-    }
+/* ---------- layout ---------- */
+.cols { display: grid; grid-template-columns: 269px minmax(0, 1fr); gap: 16px; padding: 16px 12px 24px; align-items: start; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; min-width: 0; }
+.panel {
+  position: relative; border: 1px solid var(--border); border-radius: 6px;
+  background: linear-gradient(180deg, rgba(10,26,34,.92), rgba(6,17,23,.94)); box-shadow: 0 0 14px rgba(34,211,238,.09);
+}
+.stage .panel { border-color: #23707F; }
 
-    .hud { max-width: 1480px; margin: 0 auto; display: grid; gap: 12px; }
+/* ---------- sidebar ---------- */
+.rail { padding: 14px 15px 16px; }
+.rail::before, .rail::after { content: ""; position: absolute; width: 18px; height: 18px; border: 0 solid var(--cyan); pointer-events: none; filter: drop-shadow(0 0 4px var(--cyan)); }
+.rail::before { left: -1px; top: -1px; border-width: 2px 0 0 2px; }
+.rail::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
+.rail h2, .bar h2 { margin: 0; font: 500 14px/1.4 var(--mono); letter-spacing: .13em; color: #7FB0BF; }
+.rail h2 { padding-bottom: 11px; margin-bottom: 11px; border-bottom: 1px solid rgba(22,78,94,.6); }
+h2 b { font-weight: 700; color: var(--cyan); }
+.field { display: block; margin-bottom: 9px; }
+.field .lbl { display: block; margin-bottom: 4px; }
+.field input, .field select {
+  width: 100%; height: 33px; padding: 0 12px; border: 1px solid #28687A; border-radius: 4px;
+  background: var(--field); color: #E6F6FA; font-size: 13.5px; transition: border-color var(--fade), box-shadow var(--fade);
+}
+.field select {
+  appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23E6F6FA' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 8px center;
+}
+.field select option { background: var(--panel); }
+.field input::placeholder { color: #8FB3BF; }
+.field .on { border-color: var(--cyan); box-shadow: 0 0 8px rgba(34,211,238,.3); }
+#reset {
+  display: block; margin: 17px auto 2px; padding: 7px 28px; border: 1px solid var(--cyan); border-radius: 5px;
+  background: rgba(34,211,238,.05); color: var(--cyan); font-size: 13.5px;
+}
+#reset:hover { background: rgba(34,211,238,.16); }
+#menuBtn, #closeRail { display: none; }
+#scrim { position: fixed; inset: 0; z-index: 1900; background: rgba(0,0,0,.6); }
 
-    .lbl {
-      font-family: var(--fd);
-      font-size: 10px;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-      color: var(--text-dim);
-    }
+/* ---------- map ---------- */
+#mapPanel { height: 262px; overflow: hidden; }
+#mapPanel:fullscreen { height: 100%; border-radius: 0; }
+#map { position: absolute; inset: 0; background: #06151C; font-family: var(--sans); }
+.map-ui { position: absolute; z-index: 800; }
+.map-zoom { left: 15px; top: 15px; border: 1px solid #28687A; border-radius: 5px; overflow: hidden; background: rgba(7,20,27,.92); }
+.map-zoom button { display: grid; place-items: center; width: 33px; height: 32px; padding: 0; border: 0; border-bottom: 1px solid #28687A; background: none; color: #E6F6FA; font: 500 20px/1 var(--mono); }
+.map-zoom button:last-child { border-bottom: 0; }
+.map-zoom button:hover, .map-right button:hover { background: var(--hit); color: var(--cyan); }
+.map-right { right: 15px; top: 14px; display: flex; gap: 13px; }
+.map-right > * { height: 39px; border: 1px solid #28687A; border-radius: 5px; background: rgba(7,20,27,.92); color: #E6F6FA; }
+.map-right button { display: grid; place-items: center; width: 39px; padding: 0; }
+#legend { display: flex; align-items: center; gap: 11px; padding: 0 15px; font-size: 14px; }
+#legend::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 7px 2px rgba(34,211,238,.7); }
+#scale { left: 22px; bottom: 15px; pointer-events: none; color: #E6F6FA; font-size: 11px; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+#scale .nums { position: relative; height: 17px; }
+#scale .nums span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+#scale .rule { height: 7px; border: 1px solid #CFE8EE; border-top: 0; background: linear-gradient(#CFE8EE, #CFE8EE) 25% 0 / 1px 100% no-repeat, linear-gradient(#CFE8EE, #CFE8EE) 50% 0 / 1px 100% no-repeat; }
+.leaflet-container .leaflet-control-attribution { background: rgba(5,13,18,.7); color: var(--muted); font-size: 9px; }
+.leaflet-container .leaflet-control-attribution a { color: #7FB0BF; }
+.region { width: auto !important; height: auto !important; color: #fff; font: 700 14px/1.25 var(--sans); letter-spacing: .03em; text-align: center; white-space: nowrap; text-shadow: 0 0 3px #000, 0 1px 4px #000, 0 0 8px #000; pointer-events: none; }
+.region span { display: block; transform: translate(-50%, -50%); width: max-content; }
+.region.sea { color: #4E8FC0; font: italic 400 14px/1.35 var(--sans); letter-spacing: .22em; text-shadow: none; }
+#map.near .region { display: none; }
 
-    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
-      outline: 2px solid var(--pri);
-      outline-offset: 2px;
-    }
+.pin i { position: absolute; inset: 0; margin: auto; width: 12px; height: 12px; border-radius: 50%; background: #35F0FF; box-shadow: 0 0 5px 1px var(--cyan), 0 0 13px 4px rgba(34,211,238,.55); transition: width var(--fade), height var(--fade), opacity var(--fade), background-color var(--fade), box-shadow var(--fade); }
+.pin::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; border: 2px solid var(--cyan); opacity: 0; pointer-events: none; }
+.pin.match i { background: #A5F9FF; }
+.pin.match::after, .pin.hot::after { animation: ping 1.6s ease-out infinite; }
+.pin.miss i { width: 7px; height: 7px; opacity: .3; box-shadow: none; }
+.pin.hot i { width: 16px; height: 16px; opacity: 1; background: #fff; box-shadow: 0 0 7px 2px var(--cyan), 0 0 20px 7px rgba(34,211,238,.7); }
+@keyframes ping { 0% { transform: scale(.6); opacity: .95; } 100% { transform: scale(1.9); opacity: 0; } }
+.you i { position: absolute; inset: 3px; border-radius: 50%; background: var(--purple); border: 2px solid #fff; box-shadow: 0 0 14px 4px rgba(167,139,250,.75); }
 
-    /* top bar */
-    .top {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px 28px;
-      padding: 12px 16px;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      background: linear-gradient(180deg, var(--panel), var(--panel2));
-    }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #07141B; color: var(--text); border: 1px solid #28687A; box-shadow: 0 0 16px rgba(34,211,238,.25); }
+.leaflet-popup-content-wrapper { border-radius: 5px; }
+.leaflet-popup-content { margin: 10px 26px 10px 13px; font: 12px/1.45 var(--sans); }
+.leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.pop b { display: block; color: var(--cyan); font-size: 13.5px; }
+.pop .line { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.pop .note { margin-top: 5px; color: #7FB0BF; font-size: 11px; }
 
-    .brand { display: flex; align-items: center; gap: 14px; margin-right: auto; }
+/* ---------- table ---------- */
+.results { padding: 0 9px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 11px 8px; min-height: 44px; }
+.bar h2 { font-size: 12px; margin-right: auto; }
+.none { color: #FBBF24; font-size: 12.5px; }
+.toggle { padding: 4px 11px; border: 1px solid #28687A; border-radius: 4px; background: transparent; color: #7FB0BF; font: 500 11px/1.4 var(--mono); letter-spacing: .05em; }
+.toggle:hover { color: var(--cyan); border-color: var(--cyan); }
+.toggle[aria-pressed="true"] { color: var(--cyan); border-color: var(--cyan); background: rgba(34,211,238,.14); }
+.scroll { overflow-x: auto; }
+table { width: 100%; min-width: 1060px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+th { padding: 0; text-align: left; border: 1px solid var(--border); border-width: 1px 0; }
+th button { width: 100%; padding: 10px 6px 10px 11px; border: 0; background: none; text-align: left; white-space: nowrap; color: #C4DDE4; font: 500 12px/1.4 var(--mono); letter-spacing: .02em; text-transform: uppercase; }
+th button:hover, th[aria-sort] button { color: var(--cyan); }
+th[aria-sort] button { font-weight: 700; }
+td { padding: 5px 6px 5px 11px; height: 46px; font-size: 12.5px; vertical-align: middle; border-bottom: 1px solid var(--border); line-height: 1.36; overflow-wrap: break-word; transition: color var(--fade), box-shadow var(--fade); }
+tbody tr { transition: background-color var(--fade), box-shadow var(--fade); }
+tr.row { cursor: pointer; }
+tr.row:hover, tr.row.hot { background: rgba(34,211,238,.07); }
+tr.row.sel { background: rgba(34,211,238,.1); }
+.name a { color: var(--cyan); font-size: 14.5px; font-weight: 700; text-decoration: none; transition: color var(--fade); }
+.name a:hover { text-decoration: underline; }
+.area { display: inline-block; }
+.dist { color: var(--purple); white-space: nowrap; transition: color var(--fade); }
+.price, .pill { display: inline-block; border: 1px solid; border-radius: 5px; white-space: nowrap; transition: color var(--fade), border-color var(--fade), opacity var(--fade), background-color var(--fade); }
+.price { padding: 1px 8px; color: var(--green); font: 500 12.5px/1.55 var(--mono); background: rgba(74,222,128,.05); }
+.pill { padding: 3px 9px; color: #BDF1FA; border-color: #2B8DA0; background: rgba(34,211,238,.05); font: 500 11px/1.5 var(--mono); }
+button.pill:hover { background: rgba(34,211,238,.2); }
+.pill.yes { color: var(--green); border-color: var(--green); background: rgba(74,222,128,.05); letter-spacing: .05em; }
 
-    .logo {
-      flex: none;
-      width: 38px;
-      height: 38px;
-      display: grid;
-      place-items: center;
-      border: 1px solid var(--border-b);
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(0, 224, 255, .35), transparent 70%);
-    }
+/* highlight, never hide */
+tr.row.match { background: var(--hit); box-shadow: 0 0 14px rgba(34,211,238,.28); position: relative; }
+tr.row.match td:first-child { box-shadow: inset 3px 0 0 var(--cyan); }
+tr.row.match .name a { color: #fff; }
+tr.row.match:hover, tr.row.match.hot { background: #104353; }
+tr.row.miss td, tr.row.miss .name a, tr.row.miss .dist { color: var(--dim); }
+tr.row.miss .price, tr.row.miss .pill { color: var(--muted); border-color: var(--muted); background: transparent; opacity: .35; }
 
-    .logo i {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--pri);
-      box-shadow: 0 0 12px var(--pri);
-      animation: pulse 2.4s ease-in-out infinite;
-    }
+.detail td { height: auto; padding: 10px 14px 12px; background: rgba(5,13,18,.75); cursor: default; }
+.detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.detail dt { font: 400 11px/1.65 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #7FB0BF; }
+.detail dd { margin: 0; }
+.detail a { color: var(--cyan); }
 
-    @keyframes pulse { 50% { opacity: .35; } }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 17px 7px 21px 11px; color: #E6F6FA; }
+.pages { display: flex; gap: 8px; }
+.pages button { min-width: 30px; height: 29px; padding: 0 8px; border: 1px solid #28687A; border-radius: 4px; background: var(--field); color: #E6F6FA; font-weight: 600; }
+.pages button:hover:not(:disabled) { border-color: var(--cyan); }
+.pages button:disabled { opacity: .35; cursor: default; }
+.pages [aria-current] { background: #0E7285; border-color: var(--cyan); box-shadow: 0 0 9px rgba(34,211,238,.4); }
+.pages em { margin-left: 5px; font: 700 11px var(--mono); color: var(--cyan); }
+.pages [aria-current] em { color: #fff; }
 
-    h1 {
-      margin: 0;
-      font-family: var(--fd);
-      font-size: 19px;
-      font-weight: 700;
-      letter-spacing: .22em;
-      line-height: 1.2;
-      text-transform: uppercase;
-      color: var(--pri);
-      text-shadow: 0 0 14px rgba(0, 224, 255, .45);
-    }
+/* ---------- load prompt + toast ---------- */
+#empty { padding: 44px 20px 52px; text-align: center; }
+#empty p { max-width: 520px; margin: 0 auto 16px; }
+#empty button { padding: 8px 20px; border: 1px solid var(--cyan); border-radius: 5px; background: rgba(34,211,238,.1); color: var(--cyan); }
+#toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 3000; max-width: min(560px, 92vw); padding: 10px 18px; border: 1px solid var(--cyan); border-radius: 5px;
+  background: #07141B; color: #E6F6FA; box-shadow: 0 0 20px rgba(34,211,238,.3); transform: translate(-50%, 20px); opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s, visibility .2s;
+}
+#toast.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; }
 
-    .brand small { display: block; margin-top: 3px; }
-
-    .stat { display: grid; gap: 3px; }
-
-    .stats, .clock {
-      font-family: var(--fm);
-      font-size: 13px;
-      line-height: 1.4;
-      color: var(--text-med);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .stats strong, .clock { font-size: 15px; font-weight: 600; color: var(--pri); letter-spacing: .04em; }
-
-    /* filter rail + results stage */
-    .cols { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: start; }
-    .panel.rail { position: sticky; top: 12px; }
-    .stage { display: grid; gap: 12px; min-width: 0; }
-
-    .panel, .card {
-      position: relative;
-      min-width: 0;
-      padding: 14px 16px;
-      border: 1px solid var(--border);
-      border-radius: 2px;
-      background: var(--panel);
-      box-shadow: 0 0 0 1px rgba(0, 224, 255, .03), 0 8px 30px rgba(0, 0, 0, .35);
-    }
-
-    .panel::before, .panel::after, .card::before, .card::after {
-      content: "";
-      position: absolute;
-      width: 14px;
-      height: 14px;
-      border: 0 solid var(--pri);
-      opacity: .9;
-      pointer-events: none;
-    }
-
-    .panel::before, .card::before { left: -1px; top: -1px; border-width: 2px 0 0 2px; }
-    .panel::after, .card::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0; }
-
-    .panel h2 {
-      margin: 0 0 14px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-      font-family: var(--fd);
-      font-size: 12px;
-      font-weight: 400;
-      letter-spacing: .18em;
-      text-transform: uppercase;
-      color: var(--pri);
-    }
-
-    .panel h2::before { content: "SYSTEM // "; color: var(--text-dim); }
-
-    .controls { display: grid; gap: 14px; }
-    .field { display: grid; gap: 6px; }
-
-    input[type="text"], select {
-      width: 100%;
-      min-width: 0;
-      padding: 9px 10px;
-      border: 1px solid var(--border-b);
-      border-radius: 2px;
-      background: var(--panel2);
-      color: var(--text);
-      font-family: var(--fm);
-      font-size: 12px;
-    }
-
-    input[type="text"]::placeholder { color: var(--text-med); }
-    select { cursor: pointer; }
-    select option { background: var(--panel); color: var(--text); }
-
-    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-    .chip {
-      padding: 6px 10px;
-      border: 1px solid var(--border-b);
-      border-radius: 2px;
-      background: transparent;
-      color: var(--text-med);
-      font-family: var(--fd);
-      font-size: 10px;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      cursor: pointer;
-    }
-
-    .chip:hover { border-color: var(--pri); color: var(--pri); }
-
-    .chip.active, .chip.active-green {
-      border-color: var(--pri);
-      background: var(--pri-ghost);
-      color: var(--pri);
-      box-shadow: inset 0 0 12px rgba(0, 224, 255, .12);
-    }
-
-    /* region tabs */
-    .tabs { padding: 6px 8px; border: 1px solid var(--border); border-radius: 2px; background: var(--panel2); }
-
-    .tabs .chip {
-      padding: 8px 16px;
-      border-color: transparent;
-      border-bottom-width: 2px;
-      color: var(--text-dim);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: .16em;
-    }
-
-    .tabs .chip:hover { color: var(--text-med); }
-
-    .tabs .chip.active {
-      border-color: var(--border-b);
-      border-bottom-color: var(--pri);
-      color: var(--pri);
-      box-shadow: none;
-      text-shadow: 0 0 10px rgba(0, 224, 255, .4);
-    }
-
-    /* restaurant cards */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
-
-    .card { display: flex; flex-direction: column; gap: 12px; transition: border-color .15s, box-shadow .15s; }
-
-    .card:hover {
-      border-color: var(--border-b);
-      box-shadow: 0 0 0 1px rgba(0, 224, 255, .15), 0 0 18px rgba(0, 224, 255, .12);
-    }
-
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .card-title { font-family: var(--fd); font-size: 14px; font-weight: 700; letter-spacing: .06em; line-height: 1.3; color: var(--pri); }
-    .card-pocket { margin-top: 3px; font-family: var(--fm); font-size: 11px; color: var(--text-med); }
-
-    .price-badge {
-      padding: 2px 8px;
-      border: 1px solid var(--border-b);
-      border-radius: 2px;
-      font-family: var(--fm);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--good);
-      white-space: nowrap;
-    }
-
-    .tags { display: flex; flex-wrap: wrap; gap: 5px; }
-
-    .tag {
-      padding: 3px 7px;
-      border: 1px solid var(--border);
-      border-radius: 2px;
-      background: var(--panel2);
-      color: var(--text-med);
-      font-family: var(--fd);
-      font-size: 10px;
-      letter-spacing: .04em;
-    }
-
-    .tag.audience { border-color: rgba(168, 154, 240, .35); color: var(--violet); }
-    .tag.gf { border-color: rgba(47, 213, 138, .35); color: var(--good); }
-
-    .hook {
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-left: 2px solid var(--pri);
-      border-radius: 4px;
-      background: var(--panel2);
-      font-size: 12.5px;
-      font-style: italic;
-    }
-
-    .detail-row {
-      display: grid;
-      grid-template-columns: 84px minmax(0, 1fr);
-      gap: 10px;
-      align-items: baseline;
-      padding: 6px 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 12px;
-    }
-
-    .detail-row:last-child { border-bottom: 0; }
-
-    .detail-row strong {
-      font-family: var(--fd);
-      font-size: 10px;
-      font-weight: 400;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--text-dim);
-    }
-
-    .card-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: auto;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-    }
-
-    .map-link { font-family: var(--fd); font-size: 10.5px; letter-spacing: .06em; color: var(--pri); text-decoration: none; }
-    .map-link:hover { text-decoration: underline; }
-
-    .vetted-btn, .reset-btn {
-      padding: 6px 10px;
-      border: 1px solid var(--border-b);
-      border-radius: 2px;
-      background: transparent;
-      color: var(--text-med);
-      font-family: var(--fd);
-      font-size: 10px;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      cursor: pointer;
-    }
-
-    .vetted-btn:hover { border-color: var(--pri); color: var(--pri); }
-    .vetted-btn.done { border-color: var(--good); background: rgba(47, 213, 138, .08); color: var(--good); }
-    .reset-btn { border-color: var(--pri); background: var(--pri-ghost); color: var(--pri); }
-
-    .empty-state {
-      grid-column: 1 / -1;
-      padding: 48px 20px;
-      border: 1px dashed var(--border-b);
-      background: var(--panel2);
-      color: var(--text-med);
-      text-align: center;
-    }
-
-    @media (max-width: 860px) {
-      .cols { grid-template-columns: minmax(0, 1fr); }
-      .panel.rail { position: relative; top: 0; }
-      .tabs .chip { padding: 8px 10px; letter-spacing: .08em; }
-      h1 { font-size: 16px; letter-spacing: .12em; }
-    }
-
-    @media (prefers-reduced-motion: reduce) { .logo i { animation: none; } }
-  </style>
+@media (max-width: 1280px) { .block { padding: 0 18px; } h1 { font-size: 19px; } }
+@media (max-width: 1099px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  #menuBtn { display: grid; }
+  #closeRail { display: grid; position: absolute; right: 12px; top: 10px; }
+  .rail { position: fixed; z-index: 2000; left: 0; top: 0; bottom: 0; width: 300px; max-width: 88vw; overflow-y: auto; border-radius: 0; background: #07141B; transform: translateX(-102%); visibility: hidden; transition: transform .2s, visibility .2s; }
+  .rail.open { transform: none; visibility: visible; }
+}
+@media (max-width: 960px) {
+  .top { flex-wrap: wrap; gap: 10px 0; }
+  .block.first { padding-left: 0; }
+  .brand { width: calc(100% - 90px); }
+  .tools { margin-left: auto; margin-right: 0; }
+}
+@media (max-width: 560px) {
+  h1 { font-size: 15px; letter-spacing: .12em; }
+  .block { padding: 0; border: 0; min-height: 0; width: 100%; }
+  .cols { padding: 12px 8px; }
+  #legend { font-size: 12px; padding: 0 10px; }
+  .map-right { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .pin.match::after, .pin.hot::after { opacity: .7; } }
+</style>
 </head>
 <body>
 
-<div class="hud">
-  <header class="top">
-    <div class="brand">
-      <span class="logo" aria-hidden="true"><i></i></span>
-      <div>
-        <h1>SoCal Dining</h1>
-        <small class="lbl">Playbook</small>
-      </div>
-    </div>
-    <div class="stat"><span class="lbl">Results</span><div class="stats" id="stats">Showing <strong>0</strong> spots</div></div>
-    <div class="stat"><span class="lbl">Local time</span><div class="clock" id="clock">--:--:--</div></div>
-  </header>
-
-  <div class="cols">
-    <aside class="panel rail">
-      <h2>Filters</h2>
-      <div class="controls">
-        <div class="field">
-          <label class="lbl" for="searchInput">Search</label>
-          <input type="text" id="searchInput" placeholder="Name, dish, pocket, or vibe…" />
-        </div>
-        <div class="field">
-          <label class="lbl" for="noiseFilter">Noise</label>
-          <select id="noiseFilter">
-            <option value="ALL">All Noise Levels</option>
-            <option value="Low">Low (Quiet / Deal-Ready)</option>
-            <option value="Mid">Mid (Balanced)</option>
-            <option value="Buzzy">Buzzy (High Energy)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="lbl" for="priceFilter">Price</label>
-          <select id="priceFilter">
-            <option value="ALL">All Price Tiers</option>
-            <option value="$$">$$ (Mid-Tier Gem)</option>
-            <option value="$$$">$$$ (Upscale)</option>
-            <option value="$$$$">$$$$ (Top-Tier)</option>
-          </select>
-        </div>
-        <div class="field">
-          <span class="lbl">Best for</span>
-          <div class="chip-row" id="audienceChips">
-            <button type="button" class="chip active-green" data-audience="ALL">All Vibes</button>
-            <button type="button" class="chip" data-audience="Client Close">Client Close</button>
-            <button type="button" class="chip" data-audience="Impress Date">Impress Date</button>
-            <button type="button" class="chip" data-audience="First Date">First Date</button>
-            <button type="button" class="chip" data-audience="Hidden Gem">Hidden Gem</button>
-            <button type="button" class="chip" data-audience="Nightcap">Nightcap</button>
-            <button type="button" class="chip" data-audience="GF">GF-Friendly</button>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <main class="stage">
-      <nav class="chip-row tabs" id="regionChips" aria-label="Region">
-        <button type="button" class="chip active" data-region="ALL">All</button>
-        <button type="button" class="chip" data-region="OC">Orange County</button>
-        <button type="button" class="chip" data-region="LB">Long Beach</button>
-        <button type="button" class="chip" data-region="SD">San Diego</button>
-        <button type="button" class="chip" data-region="LA">Los Angeles</button>
-      </nav>
-      <div class="grid" id="grid"></div>
-    </main>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><i></i></span>
+    <div><h1>SOCAL DINING</h1><div class="lbl">Playbook</div></div>
   </div>
+  <div class="tools">
+    <button class="icon-btn" id="loadBtn" type="button" title="Load workbook (.xlsx)" aria-label="Load workbook">⟳</button>
+    <button class="icon-btn" id="menuBtn" type="button" title="Filters" aria-label="Open filters">☰</button>
+    <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
+  </div>
+  <div class="block first">
+    <span class="lbl">Location</span>
+    <button id="locBtn" type="button">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg>
+      My Current Location
+    </button>
+  </div>
+  <div class="block"><span class="lbl" id="resultsLbl">Results</span><div id="results" role="status">Loading…</div></div>
+  <div class="block"><span class="lbl">Local time</span><div id="clock">--:--:--</div></div>
+</header>
+
+<div class="cols">
+  <aside class="panel rail" id="rail" aria-label="Filters">
+    <h2>SYSTEM // <b>FILTERS</b></h2>
+    <button class="icon-btn" id="closeRail" type="button" aria-label="Close filters">✕</button>
+    <div id="fields"></div>
+    <button id="reset" type="button">⟲&nbsp; Reset Filters</button>
+  </aside>
+
+  <main class="stage">
+    <section class="panel" id="mapPanel" aria-label="Map">
+      <div id="map"></div>
+      <div class="map-ui map-zoom">
+        <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+        <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+        <button type="button" id="mapLoc" aria-label="Locate me" title="Locate me"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/></svg></button>
+      </div>
+      <div class="map-ui map-right">
+        <div id="legend">Restaurants (0)</div>
+        <button type="button" id="full" aria-label="Fullscreen map" title="Fullscreen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3h7v7M21 3l-7 7M10 21H3v-7M3 21l7-7"/></svg></button>
+      </div>
+      <div class="map-ui" id="scale"></div>
+    </section>
+
+    <section class="panel results" aria-label="Restaurants">
+      <div class="bar">
+        <h2>SYSTEM // <b>RESTAURANTS</b></h2>
+        <span class="none" id="none" hidden>No spots match these filters</span>
+        <button class="toggle" id="nearest" type="button" aria-pressed="false" hidden>Nearest</button>
+        <button class="toggle" id="first" type="button" aria-pressed="false">Matches first</button>
+      </div>
+      <div id="empty" hidden><p id="emptyMsg"></p><button type="button" id="emptyLoad">Load workbook</button></div>
+      <div id="tableWrap">
+        <div class="scroll"><table>
+          <colgroup><col style="width:13.4%"><col style="width:12.8%"><col style="width:13%"><col style="width:6%"><col style="width:5.4%"><col style="width:14.6%"><col style="width:25.8%"><col style="width:9%"></colgroup>
+          <thead><tr id="head"></tr></thead><tbody id="body"></tbody>
+        </table></div>
+        <div class="foot"><span id="showing"></span><nav class="pages" id="pages" aria-label="Pages"></nav></div>
+      </div>
+    </section>
+  </main>
 </div>
+<div id="scrim" hidden></div>
+<div id="toast" role="status"></div>
 
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
 <script>
-  (() => {
-    const clock = document.getElementById("clock");
-    const tick = () => { clock.textContent = new Date().toLocaleTimeString("en-US", { hour12: false }); };
-    tick();
-    setInterval(tick, 1000);
-  })();
-</script>
+const WORKBOOK_FILE = "./book.xlsx";   // <- workbook name, in the same folder as this page
+const PAGE_SIZE = 10;
 
-<script>
-  const RESTAURANTS = [
-    // --- ORANGE COUNTY ---
-    {
-      name: "LSXO",
-      region: "OC",
-      pocket: "Huntington Beach (Pacific City)",
-      cuisine: "Vietnamese / Speakeasy",
-      price: "$$$",
-      noise: "Low",
-      audiences: ["Impress Date", "Hidden Gem", "Nightcap"],
-      gf: true,
-      hook: "Tucked behind a hidden red door inside Bluegold with ocean views and vinyl soundtrack—feels discovered.",
-      order: "Shaking beef, crispy spring rolls, Phở-king cocktail",
-      logistics: "Only ~28 seats; book 1–2 weeks ahead. Garage validation at Pacific City.",
-      stop2: "Upstairs bar at Bluegold or sunset walk along PCH.",
-      vetted: true
-    },
-    {
-      name: "Mastro's Ocean Club",
-      region: "OC",
-      pocket: "Newport Beach (Crystal Cove)",
-      cuisine: "Steakhouse / Seafood",
-      price: "$$$$",
-      noise: "Mid",
-      audiences: ["Client Close", "Impress Date"],
-      gf: true,
-      hook: "Unbeatable coastal power-dining room—high-net-worth staples and impeccable service.",
-      order: "Bone-in ribeye, seafood tower, warm butter cake (skip if strict GF)",
-      logistics: "Valet only; request main room or terrace away from the piano bar for deal talks.",
-      stop2: "Javier's next door for a late tequila nightcap.",
-      vetted: true
-    },
-    {
-      name: "Vaca",
-      region: "OC",
-      pocket: "Costa Mesa (South Coast Plaza)",
-      cuisine: "Spanish Steakhouse / Tapas",
-      price: "$$$$",
-      noise: "Buzzy",
-      audiences: ["Client Close", "Impress Date"],
-      gf: true,
-      hook: "Chef Amar Santana's flagship; 50-day dry-aged prime steaks and serious Spanish gin & tonics.",
-      order: "Pan con tomate, charred octopus, dry-aged ribeye, Gin & Tonic",
-      logistics: "Easy garage parking; ask for back corner booth for quieter conversation.",
-      stop2: "Water Grill bar across the courtyard or Knife Pleat lounge.",
-      vetted: false
-    },
-    {
-      name: "Fable & Spirit",
-      region: "OC",
-      pocket: "Newport Beach (Lido Marina)",
-      cuisine: "Californian / Irish Gastropub",
-      price: "$$$",
-      noise: "Mid",
-      audiences: ["First Date", "Impress Date", "Hidden Gem"],
-      gf: true,
-      hook: "Michelin Bib Gourmand favorite under the historic Lido movie marquee; elevated comfort without stiffness.",
-      order: "Guinness brown bread (skip if GF), rabbit fricassee, seasonal crudo",
-      logistics: "Tight Lido Village parking—arrive 15 min early or use valet.",
-      stop2: "Lido Bottle Works or coastal stroll along the marina.",
-      vetted: false
-    },
-    {
-      name: "Solera Kitchen + Wine Bar",
-      region: "OC",
-      pocket: "Seal Beach",
-      cuisine: "Coastal Wine Bar / Small Plates",
-      price: "$$$",
-      noise: "Low",
-      audiences: ["First Date", "Hidden Gem"],
-      gf: true,
-      hook: "Chef Michael Droma (ex-José Andrés Bazaar) meets certified sommelier—low-key sophistication on Main St.",
-      order: "House charcuterie, seasonal small plates, sommelier white flight",
-      logistics: "Walkable Main St. parking; ideal for lingering 2-hour conversations.",
-      stop2: "Seal Beach Pier evening walk.",
-      vetted: false
-    },
-    {
-      name: "The Blind Rabbit",
-      region: "OC",
-      pocket: "Anaheim (Packing District)",
-      cuisine: "Prohibition Speakeasy",
-      price: "$$",
-      noise: "Low",
-      audiences: ["Nightcap", "Hidden Gem", "First Date"],
-      gf: true,
-      hook: "35-seat hidden bar behind sake barrels; exits through a secret bookcase door.",
-      order: "Smoked Old Fashioned, duck fat fries, chef's seasonal cocktail",
-      logistics: "Strict 90-min reservation limit; book online right at release.",
-      stop2: "Strong Water Anaheim (tiki rum bar) 5 min away.",
-      vetted: false
-    },
-    {
-      name: "Selanne Steak Tavern",
-      region: "OC",
-      pocket: "Laguna Beach",
-      cuisine: "Upscale Steakhouse",
-      price: "$$$$",
-      noise: "Low",
-      audiences: ["Client Close", "Impress Date"],
-      gf: true,
-      hook: "1934 coastal house owned by NHL Hall of Famer Teemu Selänne; distinct rooms like the Wine Library.",
-      order: "Lord Stanley tomahawk, ahi tuna tartare, Cabernet pairing",
-      logistics: "Request the Wine Library or Veranda when booking. Valet available.",
-      stop2: "Rooftop Lounge at La Casa del Camino for ocean air.",
-      vetted: false
-    },
-    {
-      name: "Bello by Sandro Nardone",
-      region: "OC",
-      pocket: "Newport Beach (Fashion Island area)",
-      cuisine: "Contemporary Italian",
-      price: "$$$",
-      noise: "Mid",
-      audiences: ["Impress Date", "Hidden Gem"],
-      gf: true,
-      hook: "Michelin Guide recognized; weekly Chef's Table and Pizza Omakase feel like true insider picks.",
-      order: "Tasting menu at the Chef's Table, handmade pasta, wood-fired bites",
-      logistics: "Easy strip-center parking—zero valet hassle.",
-      stop2: "Drinks at Five Crowns fireside bar in CdM (8 min drive).",
-      vetted: false
-    },
-    {
-      name: "Cafe Hiro",
-      region: "OC",
-      pocket: "Cypress",
-      cuisine: "Japanese-Italian Fusion",
-      price: "$$",
-      noise: "Low",
-      audiences: ["Hidden Gem", "First Date"],
-      gf: false,
-      hook: "Unassuming strip-mall legend that signals real OC food knowledge over flashy Instagram spots.",
-      order: "Uni spaghetti, crab cake, sea bass",
-      logistics: "Small dining room—reserve ahead; free lot parking.",
-      stop2: "Grab a cocktail in Seal Beach or Long Beach afterward.",
-      vetted: false
-    },
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } }
+};
+const KEY = { data: "socal_data_v2", geo: "socal_geo_v3", vetted: "socal_vetted_v2" };
 
-    // --- LONG BEACH ---
-    {
-      name: "555 East American Steakhouse",
-      region: "LB",
-      pocket: "Downtown Long Beach",
-      cuisine: "Classic Steakhouse",
-      price: "$$$$",
-      noise: "Mid",
-      audiences: ["Client Close"],
-      gf: true,
-      hook: "The benchmark Long Beach deal-closing room—aged beef, heavy booths, old-school bar.",
-      order: "Dry-aged New York strip, jumbo lump crab cake, dirty martini",
-      logistics: "Valet on Ocean Blvd; reliable quiet tables for commercial banking dinners.",
-      stop2: "Sky Room rooftop lounge or The Ordinarie Tavern nearby.",
-      vetted: true
-    },
-    {
-      name: "Chez Bacchus",
-      region: "LB",
-      pocket: "East Village / Downtown",
-      cuisine: "French / Wine-Focused",
-      price: "$$$",
-      noise: "Low",
-      audiences: ["Impress Date", "Hidden Gem"],
-      gf: true,
-      hook: "Intimate wine-focused creative dining on 4th St.; quietly one of Long Beach's most polished rooms.",
-      order: "Sommelier-paired tasting plates, duck breast, crudo",
-      logistics: "Street parking can be tight—arrive 10 min early.",
-      stop2: "Saint & Second in Belmont Shore (12 min).",
-      vetted: false
-    },
-    {
-      name: "Heritage",
-      region: "LB",
-      pocket: "Rose Park",
-      cuisine: "Californian Farm-to-Table",
-      price: "$$$$",
-      noise: "Low",
-      audiences: ["Impress Date", "Hidden Gem"],
-      gf: true,
-      hook: "Michelin-starred tasting menu in a restored Craftsman house—sibling chef/sommelier team.",
-      order: "Seasonal prix-fixe tasting menu with wine pairing",
-      logistics: "Book well in advance; ideal for major milestones or foodie dates.",
-      stop2: "Grab a nightcap on 2nd Street in Belmont Shore.",
-      vetted: false
-    },
-    {
-      name: "Saint & Second",
-      region: "LB",
-      pocket: "Belmont Shore (2nd St)",
-      cuisine: "Contemporary American",
-      price: "$$$",
-      noise: "Buzzy",
-      audiences: ["First Date", "Client Close"],
-      gf: true,
-      hook: "Best energetic upscale-casual hub on 2nd St.; strong whiskey/cocktail program.",
-      order: "Grilled artichokes, prime steak, smoked Old Fashioned",
-      logistics: "2nd St. metered/lot parking; great for walk-in bar scouting.",
-      stop2: "Walk 2nd St. or hit the upstairs lounge.",
-      vetted: true
-    },
+/* ================= state ================= */
+const TAGS = ["Client Close", "Impress Date", "First Date", "Hidden Gem", "Nightcap", "GF-Friendly"];
+const FILTERS = [
+  { id: "region", label: "Location", list: "region", all: "All Locations", test: (r, v) => same(r.Region, v) },
+  { id: "noise", label: "Noise", list: "noise", all: "All Noise Levels", test: (r, v) => same(r.Noise, v) },
+  { id: "price", label: "Price", list: "price", all: "All Price Tiers", test: (r, v) => same(r.Price, v) },
+  { id: "best", label: "Best For", list: "best", all: "All Vibes", test: (r, v) => hasTag(r, v) },
+  ...TAGS.map((t, i) => ({ id: "tag" + i, label: t, list: "yesno", all: `All (${t})`, test: (r, v) => hasTag(r, t) === (v === "Yes") })),
+  { id: "vetted", label: "Vetted", list: "yesno", all: "All (Vetted)", test: (r, v) => isVetted(r) === (v === "Yes") }
+];
+const priceRank = r => (r.Price.match(/\$/g) || []).length;
+const noiseRank = r => { const i = lists.noise.findIndex(n => same(n, r.Noise)); return i < 0 ? 99 : i; };
+/* col = Excel column. The visible label comes from the Lists sheet (Field -> Table Column) when it is there. */
+const COLS = [
+  { col: "Name", label: "Restaurant", val: r => r.Name },
+  { col: "Location Label", label: "Location", val: r => r["Location Label"] },
+  { col: "Cuisine", label: "Cuisine / Style", val: r => r.Cuisine },
+  { col: "Price", label: "Price", val: priceRank },
+  { col: "Noise", label: "Noise", val: noiseRank },
+  { col: "Best For", label: "Best For", val: r => r["Best For"] },
+  { col: "Quote", label: "Key Notes", val: r => r.Quote },
+  { col: "Status Label", label: "Status", val: r => isVetted(r) ? 0 : 1 }
+];
+const HEADERS = ["Name", "Region", "City", "Area", "Address", "Cuisine", "Noise", "Price", "Best For", "Quote", "Order",
+  "Logistics", "Stop 2", "Vetted", "Maps", "Location Label", "Status Label", "Website"];
 
-    // --- SAN DIEGO ---
-    {
-      name: "Born & Raised",
-      region: "SD",
-      pocket: "Little Italy",
-      cuisine: "Steakhouse",
-      price: "$$$$",
-      noise: "Buzzy",
-      audiences: ["Impress Date", "Client Close"],
-      gf: true,
-      hook: "Jaw-dropping Art Deco dining room and rooftop bar; tableside Caesar and Martini cart.",
-      order: "Tableside Caesar, dry-aged ribeye, steak tartare",
-      logistics: "Very hard prime-time res—book 30 days out or walk in early to the rooftop bar.",
-      stop2: "False Idol (hidden tiki speakeasy inside Craft & Commerce).",
-      vetted: false
-    },
-    {
-      name: "Ironside Fish & Oyster",
-      region: "SD",
-      pocket: "Little Italy",
-      cuisine: "Seafood / Raw Bar",
-      price: "$$$",
-      noise: "Buzzy",
-      audiences: ["First Date", "Impress Date"],
-      gf: true,
-      hook: "Stylish nautical raw bar with a skull wall—high energy, great oysters, effortless first-date vibe.",
-      order: "Raw bar tower, lobster roll, octopus",
-      logistics: "Little Italy valet or garage; bar seats turn fairly quickly.",
-      stop2: "Walk two blocks to Barbusa or Polite Provisions.",
-      vetted: false
-    },
-    {
-      name: "George's at the Cove",
-      region: "SD",
-      pocket: "La Jolla",
-      cuisine: "Coastal Californian",
-      price: "$$$",
-      noise: "Mid",
-      audiences: ["Client Close", "Impress Date"],
-      gf: true,
-      hook: "Iconic panoramic terrace overlooking La Jolla Cove—gold standard for sunset client or date lunches.",
-      order: "Blackened fish tacos (terrace), fresh local catch, crisp Sauvignon Blanc",
-      logistics: "Reserve Ocean Terrace for golden hour; valet available.",
-      stop2: "Walk down to La Jolla Cove or drinks at The Valencia.",
-      vetted: false
-    },
+let rows = [], order = [], lists = {}, fieldLabels = {};
+let sort = { key: "Name", dir: 1 }, page = 1, matchesFirst = false, selected = null, me = null, address = "";
+let localVetted = store.get(KEY.vetted, {});
 
-    // --- LOS ANGELES ---
-    {
-      name: "Bavel",
-      region: "LA",
-      pocket: "Arts District (DTLA)",
-      cuisine: "Middle Eastern",
-      price: "$$$$",
-      noise: "Buzzy",
-      audiences: ["Impress Date", "Client Close"],
-      gf: true,
-      hook: "One of LA's most impressive rooms—airy industrial greenhouse with hanging vines and serious hype.",
-      order: "Oyster mushroom kebab, lamb neck shawarma, hummus duck 'nduja",
-      logistics: "Valet right out front; book Resy the morning slots drop.",
-      stop2: "Death & Co. LA (speakeasy cocktail bar 5 min away).",
-      vetted: false
-    },
-    {
-      name: "The Tower Bar",
-      region: "LA",
-      pocket: "West Hollywood (Sunset Tower)",
-      cuisine: "Classic American / Lounge",
-      price: "$$$$",
-      noise: "Low",
-      audiences: ["Client Close", "Impress Date", "Nightcap"],
-      gf: true,
-      hook: "Old-Hollywood glamour in Sunset Tower Hotel; no phones allowed—ultimate private power room.",
-      order: "Caesar salad, filet, classic martini",
-      logistics: "Hotel valet; strict discretion vibe makes it ideal for executives and dates.",
-      stop2: "Stay right at the bar for piano music.",
-      vetted: false
-    },
-    {
-      name: "Elephante",
-      region: "LA",
-      pocket: "Santa Monica",
-      cuisine: "Coastal Italian",
-      price: "$$$",
-      noise: "Buzzy",
-      audiences: ["First Date", "Impress Date"],
-      gf: true,
-      hook: "Rooftop ocean breeze and stylish crowd; reliable Westside golden-hour impress play.",
-      order: "Whipped eggplant, wood-fired pizza, spicy vodka pasta",
-      logistics: "Book far ahead for sunset; garage parking nearby.",
-      stop2: "Sunset walk along Ocean Ave or Bungalow nearby.",
-      vetted: false
-    }
-  ];
+const hasTag = (r, t) => r.tags.some(x => same(x, t));
+const isVetted = r => same(r.Vetted, "Yes") || !!localVetted[r.id];
 
-  // State
-  let selectedRegion = "ALL";
-  let selectedAudience = "ALL";
-  const vettedKey = "socal_dining_vetted_v1";
-  let vettedMap = JSON.parse(localStorage.getItem(vettedKey) || "{}");
+/* ================= workbook ================= */
+function parseWorkbook(buffer) {
+  if (!window.XLSX) throw new Error("The Excel reader could not be downloaded. Check your internet connection.");
+  const wb = XLSX.read(buffer, { type: "array" });
+  const text = (ws, r, c) => {
+    const cell = ws[XLSX.utils.encode_cell({ r, c })];
+    return !cell || cell.t === "e" || cell.v == null ? "" : String(cell.v).trim();
+  };
+  const range = ws => XLSX.utils.decode_range(ws["!ref"] || "A1");
 
-  // Initialize vetted defaults from data if not yet saved
-  RESTAURANTS.forEach(r => {
-    if (vettedMap[r.name] === undefined && r.vetted) {
-      vettedMap[r.name] = true;
-    }
-  });
+  // Lists sheet: header in row 1, values below until the first blank.
+  const ls = wb.Sheets.Lists, L = {}, abbr = {}, labels = {};
+  if (ls) {
+    const end = range(ls).e, heads = [];
+    for (let c = 0; c <= end.c; c++) heads.push(text(ls, 0, c));
+    const column = c => { const out = []; for (let r = 1; c >= 0 && r <= end.r && text(ls, r, c); r++) out.push(text(ls, r, c)); return out; };
+    const find = (name, fallback) => { const i = heads.findIndex(h => same(h, name)); return i < 0 ? fallback : i; };
+    L.region = column(find("Region", 0)); L.noise = column(find("Noise", 1)); L.price = column(find("Price", 2));
+    L.best = column(find("Best For", 3)); L.yesno = column(4);
+    const ab = find("Abbrev", 7);
+    column(ab - 1).forEach((name, i) => abbr[name.toLowerCase()] = text(ls, i + 1, ab));
+    const f = find("Field", 9);
+    column(f).forEach((name, i) => labels[text(ls, i + 1, f + 1)] = name);
+  }
 
-  function render() {
-    const query = document.getElementById("searchInput").value.toLowerCase().trim();
-    const noise = document.getElementById("noiseFilter").value;
-    const price = document.getElementById("priceFilter").value;
-
-    const filtered = RESTAURANTS.filter(r => {
-      if (selectedRegion !== "ALL" && r.region !== selectedRegion) return false;
-      if (noise !== "ALL" && r.noise !== noise) return false;
-      if (price !== "ALL" && r.price !== price) return false;
-      if (selectedAudience === "GF" && !r.gf) return false;
-      if (selectedAudience !== "ALL" && selectedAudience !== "GF" && !r.audiences.includes(selectedAudience)) return false;
-
-      if (query) {
-        const hay = `${r.name} ${r.pocket} ${r.cuisine} ${r.hook} ${r.order} ${r.stop2}`.toLowerCase();
-        if (!hay.includes(query)) return false;
+  // Restaurants table: the row holding the Name, Region and City headers, in any column order.
+  const names = ["Dashboard", ...wb.SheetNames.filter(n => n !== "Dashboard")];
+  for (const n of names) {
+    const ws = wb.Sheets[n];
+    if (!ws) continue;
+    const { s, e } = range(ws);
+    for (let r = s.r; r <= e.r; r++) {
+      const at = {};
+      for (let c = s.c; c <= e.c; c++) {
+        const h = HEADERS.find(x => x === text(ws, r, c));
+        if (h && !(h in at)) at[h] = c;
       }
-      return true;
-    });
-
-    document.getElementById("stats").innerHTML = `Showing <strong>${filtered.length}</strong> of ${RESTAURANTS.length} spots`;
-
-    const grid = document.getElementById("grid");
-    if (filtered.length === 0) {
-      grid.innerHTML = `
-        <div class="empty-state">
-          <p>No restaurants match your current filters.</p>
-          <button class="reset-btn" onclick="resetFilters()">Reset Filters</button>
-        </div>`;
-      return;
+      if (!("Name" in at && "Region" in at && "City" in at)) continue;
+      const out = [];
+      for (let i = r + 1; i <= e.r && text(ws, i, at.Name); i++) {
+        const o = {};
+        HEADERS.forEach(h => o[h] = h in at ? text(ws, i, at[h]) : "");
+        const link = "Maps" in at && ws[XLSX.utils.encode_cell({ r: i, c: at.Maps })]?.l?.Target;
+        o.Maps = /^https?:/i.test(link || "") ? link.replace(/&amp;/g, "&")
+          : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${o.Name} ${o.City} CA`);
+        if (!o["Location Label"]) {
+          const a = abbr[o.Region.toLowerCase()];
+          o["Location Label"] = (a ? a + " · " : "") + o.City + (o.Area ? ` (${o.Area})` : "");
+        }
+        out.push(o);
+      }
+      return { rows: out, lists: L, labels, savedAt: Date.now() };
     }
-
-    grid.innerHTML = filtered.map(r => {
-      const isVetted = !!vettedMap[r.name];
-      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.name + " " + r.pocket)}`;
-      const audienceTags = r.audiences.map(a => `<span class="tag audience">${a}</span>`).join("");
-      const gfTag = r.gf ? `<span class="tag gf">GF-Friendly</span>` : "";
-
-      return `
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">${r.name}</div>
-              <div class="card-pocket">${r.region} · ${r.pocket}</div>
-            </div>
-            <div class="price-badge">${r.price}</div>
-          </div>
-
-          <div class="tags">
-            <span class="tag">${r.cuisine}</span>
-            <span class="tag">Noise: ${r.noise}</span>
-            ${audienceTags}
-            ${gfTag}
-          </div>
-
-          <div class="hook">"${r.hook}"</div>
-
-          <div class="detail-block">
-            <div class="detail-row"><strong>Order:</strong> ${r.order}</div>
-            <div class="detail-row"><strong>Logistics:</strong> ${r.logistics}</div>
-            <div class="detail-row"><strong>Stop 2:</strong> ${r.stop2}</div>
-          </div>
-
-          <div class="card-footer">
-            <a class="map-link" href="${mapUrl}" target="_blank" rel="noopener">Open in Maps ↗</a>
-            <button class="vetted-btn ${isVetted ? "done" : ""}" onclick="toggleVetted('${r.name.replace(/'/g, "\\'")}')">
-              ${isVetted ? "✓ Vetted" : "Mark Vetted"}
-            </button>
-          </div>
-        </div>
-      `;
-    }).join("");
   }
+  throw new Error("No restaurant table found (looked for a header row with Name, Region and City).");
+}
 
-  function toggleVetted(name) {
-    vettedMap[name] = !vettedMap[name];
-    localStorage.setItem(vettedKey, JSON.stringify(vettedMap));
-    render();
-  }
-
-  function resetFilters() {
-    document.getElementById("searchInput").value = "";
-    document.getElementById("noiseFilter").value = "ALL";
-    document.getElementById("priceFilter").value = "ALL";
-    selectedRegion = "ALL";
-    selectedAudience = "ALL";
-    document.querySelectorAll("#regionChips .chip").forEach(c => c.classList.toggle("active", c.dataset.region === "ALL"));
-    document.querySelectorAll("#audienceChips .chip").forEach(c => c.classList.toggle("active-green", c.dataset.audience === "ALL"));
-    render();
-  }
-
-  // Event listeners
-  document.getElementById("searchInput").addEventListener("input", render);
-  document.getElementById("noiseFilter").addEventListener("change", render);
-  document.getElementById("priceFilter").addEventListener("change", render);
-
-  document.querySelectorAll("#regionChips .chip").forEach(chip => {
-    chip.addEventListener("click", () => {
-      selectedRegion = chip.dataset.region;
-      document.querySelectorAll("#regionChips .chip").forEach(c => c.classList.remove("active"));
-      chip.classList.add("active");
-      render();
-    });
+function useData(d) {
+  const seen = {};
+  rows = d.rows.map(o => {
+    let id = `${o.Name}|${o.City}`.toLowerCase();
+    seen[id] = (seen[id] || 0) + 1;
+    if (seen[id] > 1) id += "#" + seen[id];
+    return { ...o, id, tags: o["Best For"].split(",").map(t => t.trim()).filter(Boolean) };
   });
-
-  document.querySelectorAll("#audienceChips .chip").forEach(chip => {
-    chip.addEventListener("click", () => {
-      selectedAudience = chip.dataset.audience;
-      document.querySelectorAll("#audienceChips .chip").forEach(c => c.classList.remove("active-green"));
-      chip.classList.add("active-green");
-      render();
-    });
-  });
-
+  const uniq = k => ["All", ...new Set(rows.flatMap(k).filter(Boolean))];
+  lists = {
+    region: d.lists.region?.length ? d.lists.region : uniq(r => r.Region),
+    noise: d.lists.noise?.length ? d.lists.noise : uniq(r => r.Noise),
+    price: d.lists.price?.length ? d.lists.price : uniq(r => r.Price),
+    best: d.lists.best?.length ? d.lists.best : uniq(r => r.tags),
+    yesno: d.lists.yesno?.length ? d.lists.yesno : ["All", "Yes", "No"]
+  };
+  fieldLabels = d.labels || {};
+  selected = null; page = 1;
+  fillSelects(); buildHead(); rows.forEach(buildRow);
+  $("empty").hidden = true; $("tableWrap").hidden = false;
   render();
+  loadPins();
+}
+
+async function boot() {
+  try {
+    if (location.protocol === "file:") throw new Error("opened from a folder");
+    const res = await fetch(WORKBOOK_FILE, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const d = parseWorkbook(await res.arrayBuffer());
+    store.set(KEY.data, d);
+    return useData(d);
+  } catch (err) {
+    const saved = store.get(KEY.data, null);
+    if (saved?.rows?.length) {
+      useData(saved);
+      return toast(`Showing the copy of the workbook saved ${new Date(saved.savedAt).toLocaleString()}. Press ⟳ to load a newer one.`);
+    }
+    const local = location.protocol === "file:";
+    $("emptyMsg").textContent = local
+      ? "Opened directly from a folder, so the browser can't read the workbook by itself. Pick it once and it will be remembered here."
+      : `Couldn't load ${WORKBOOK_FILE.replace("./", "")} (${err.message}). Pick the workbook to continue.`;
+    $("empty").hidden = false; $("tableWrap").hidden = true;
+    $("results").textContent = "No workbook loaded";
+  }
+}
+
+$("file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const d = parseWorkbook(await f.arrayBuffer());
+    store.set(KEY.data, d);
+    useData(d);
+    toast(`Loaded ${d.rows.length} restaurants from ${f.name}`);
+  } catch (err) { toast(`Couldn't read ${f.name}: ${err.message}`); }
+});
+$("loadBtn").onclick = $("emptyLoad").onclick = () => $("file").click();
+
+/* ================= sidebar ================= */
+$("fields").innerHTML =
+  `<label class="field"><span class="lbl">Search</span><input id="q" type="search" autocomplete="off" placeholder="Name, dish, pocket, or vibe…"></label>` +
+  FILTERS.map(f => `<label class="field"><span class="lbl">${f.label}</span><select id="f_${f.id}"><option value="All">${f.all}</option></select></label>`).join("");
+
+function fillSelects() {
+  FILTERS.forEach(f => {
+    const el = $("f_" + f.id), keep = el.value;
+    el.innerHTML = `<option value="All">${esc(f.all)}</option>` +
+      lists[f.list].filter(v => v !== "All").map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+    el.value = keep;
+    if (el.selectedIndex < 0) el.value = "All";
+  });
+}
+$("fields").addEventListener("input", () => { if (matchesFirst) page = 1; render(); });
+$("reset").onclick = () => {
+  $("q").value = "";
+  FILTERS.forEach(f => $("f_" + f.id).value = "All");
+  sort = { key: "Name", dir: 1 }; page = 1;
+  render();
+};
+const drawer = open => { $("rail").classList.toggle("open", open); $("scrim").hidden = !open; (open ? $("closeRail") : $("menuBtn")).focus(); };
+$("menuBtn").onclick = () => drawer(true);
+$("closeRail").onclick = $("scrim").onclick = () => drawer(false);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("rail").classList.contains("open")) drawer(false); });
+
+/* ================= matching + sorting ================= */
+function evaluate() {
+  const q = $("q").value.trim().toLowerCase();
+  const on = FILTERS.filter(f => $("f_" + f.id).value !== "All");
+  rows.forEach(r => {
+    const hay = [r.Name, r.City, r.Area, r.Cuisine, r["Best For"], r.Quote, r.Order].join(" ").toLowerCase();
+    r.match = (!q || hay.includes(q)) && on.every(f => f.test(r, $("f_" + f.id).value));
+  });
+  $("q").classList.toggle("on", !!q);
+  FILTERS.forEach(f => $("f_" + f.id).classList.toggle("on", on.includes(f)));
+  return !!q || on.length > 0;
+}
+
+function compare(a, b) {
+  const val = sort.key === "dist" ? r => distance(r) ?? "" : COLS.find(c => c.col === sort.key).val;
+  const x = val(a), y = val(b);
+  if ((x === "") !== (y === "")) return x === "" ? 1 : -1;       // blanks always last
+  const d = typeof x === "number" ? x - y : String(x).localeCompare(String(y), "en", { sensitivity: "base", numeric: true });
+  return d * sort.dir || a.Name.localeCompare(b.Name);
+}
+
+/* ================= table ================= */
+function buildHead() {
+  $("head").innerHTML = COLS.map(c => `<th data-key="${c.col}"><button type="button">${esc(fieldLabels[c.col] || c.label)}<span></span></button></th>`).join("");
+}
+$("head").addEventListener("click", e => {
+  const key = e.target.closest("th")?.dataset.key;
+  if (!key) return;
+  sort = { key, dir: sort.key === key ? -sort.dir : 1 };
+  page = 1; render();
+});
+
+const statusPill = r => same(r.Vetted, "Yes") ? `<span class="pill yes">✓ VETTED</span>`
+  : localVetted[r.id] ? `<button type="button" class="pill yes" data-vet title="Marked in this browser only. Click to undo.">✓ VETTED</button>`
+  : `<button type="button" class="pill" data-vet>MARK VETTED</button>`;
+
+function buildRow(r) {
+  const [, main, area] = r["Location Label"].match(/^(.*?)\s*(\(.*\))?$/);
+  const tr = r.tr = document.createElement("tr");
+  tr.className = "row"; tr.tabIndex = 0;
+  tr.innerHTML = `
+    <td class="name"><a href="${esc(r.Maps)}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(r.Name)}</a></td>
+    <td>${esc(main)}${area ? ` <span class="area">${esc(area)}</span>` : ""} <span class="dist"></span></td>
+    <td>${esc(r.Cuisine)}</td>
+    <td>${r.Price ? `<span class="price">${esc(r.Price)}</span>` : ""}</td>
+    <td>${esc(r.Noise)}</td>
+    <td>${esc(r.tags.join(", "))}</td>
+    <td>${esc(r.Quote)}</td>
+    <td class="status">${statusPill(r)}</td>`;
+  tr.onmouseenter = () => hot(r, true);
+  tr.onmouseleave = () => hot(r, false);
+  tr.onclick = e => {
+    if (e.target.closest("[data-vet]")) return toggleVetted(r);
+    if (!e.target.closest("a")) select(selected === r ? null : r);
+  };
+  tr.onkeydown = e => { if (e.target === tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); tr.onclick(e); } };
+
+  // Extra workbook fields open under the row when it is clicked; blank ones are left out.
+  const site = r.Website && (/^https?:\/\//i.test(r.Website) ? r.Website : "https://" + r.Website);
+  const items = ["Address", "Order", "Logistics", "Stop 2"].filter(k => r[k]).map(k => `<dt>${esc(fieldLabels[k] || k)}</dt><dd>${esc(r[k])}</dd>`);
+  if (site) items.push(`<dt>Website</dt><dd><a href="${esc(site)}" target="_blank" rel="noopener">${esc(r.Website)}</a></dd>`);
+  r.detail = null;
+  if (items.length) {
+    r.detail = document.createElement("tr");
+    r.detail.className = "detail";
+    r.detail.innerHTML = `<td colspan="${COLS.length}"><dl>${items.join("")}</dl></td>`;
+  }
+}
+
+function toggleVetted(r) {
+  if (localVetted[r.id]) delete localVetted[r.id]; else localVetted[r.id] = true;
+  store.set(KEY.vetted, localVetted);
+  r.tr.querySelector(".status").innerHTML = statusPill(r);
+  r.tr.querySelector("[data-vet]").focus({ preventScroll: true });
+  render();
+  toast(`${r.Name} ${localVetted[r.id] ? "marked vetted" : "unmarked"} in this browser only. The Excel workbook is the source of truth, so change it there to make it permanent.`);
+}
+
+function select(r) {
+  selected = r;
+  if (r) page = Math.floor(order.indexOf(r) / PAGE_SIZE) + 1;
+  render();
+  if (r) { r.tr.scrollIntoView({ block: "nearest" }); if (r.marker && !r.marker.isPopupOpen()) r.marker.openPopup(); }
+  else map?.closePopup();
+}
+function hot(r, on) {
+  r.tr.classList.toggle("hot", on);
+  r.marker?.getElement()?.classList.toggle("hot", on || selected === r);
+}
+
+function render() {
+  if (!rows.length) { $("results").textContent = "Showing 0 spots"; $("body").replaceChildren(); return; }
+  const active = evaluate(), hits = rows.filter(r => r.match).length, total = rows.length;
+  order = [...rows].sort((a, b) => (active && matchesFirst ? b.match - a.match : 0) || compare(a, b));
+  const pages = Math.ceil(total / PAGE_SIZE);
+  page = Math.min(Math.max(page, 1), pages);
+  const start = (page - 1) * PAGE_SIZE, shown = order.slice(start, start + PAGE_SIZE);
+
+  // Only touch the DOM when the visible rows really changed, so highlight fades stay smooth.
+  const nodes = shown.flatMap(r => r === selected && r.detail ? [r.tr, r.detail] : [r.tr]), body = $("body");
+  if (nodes.length !== body.children.length || nodes.some((n, i) => n !== body.children[i])) {
+    const focus = document.activeElement;
+    body.replaceChildren(...nodes);
+    if (focus !== document.activeElement && body.contains(focus)) focus.focus({ preventScroll: true });
+  }
+  rows.forEach(r => {
+    const state = { match: active && r.match, miss: active && !r.match };
+    r.tr.classList.toggle("match", state.match);
+    r.tr.classList.toggle("miss", state.miss);
+    r.tr.classList.toggle("sel", r === selected);
+    r.tr.querySelector(".dist").textContent = me && distance(r) != null ? miles(r) : "";
+    stylePin(r, state);
+  });
+
+  document.querySelectorAll("#head th").forEach(th => {
+    const on = th.dataset.key === sort.key;
+    if (on) th.setAttribute("aria-sort", sort.dir > 0 ? "ascending" : "descending"); else th.removeAttribute("aria-sort");
+    th.querySelector("span").textContent = on ? (sort.dir > 0 ? " ↑" : " ↓") : "";
+  });
+
+  const count = active ? `${hits} ${hits === 1 ? "match" : "matches"} of ${total} spots` : `Showing ${total} spots`;
+  $("results").textContent = address || count;
+  $("resultsLbl").textContent = address ? `Results · ${count}` : "Results";
+  $("legend").textContent = active ? `Matches (${hits}) / Restaurants (${total})` : `Restaurants (${total})`;
+  $("none").hidden = !(active && hits === 0);
+  $("first").setAttribute("aria-pressed", matchesFirst);
+  $("nearest").setAttribute("aria-pressed", sort.key === "dist");
+  $("showing").textContent = `Showing ${start + 1}–${start + shown.length} of ${total}`;
+
+  const badge = p => {
+    const n = active && !matchesFirst ? order.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE).filter(r => r.match).length : 0;
+    return n && pages > 1 ? `<em title="${n} on this page match">•${n}</em>` : "";
+  };
+  $("pages").innerHTML = `<button type="button" data-p="${page - 1}" aria-label="Previous page" ${page === 1 ? "disabled" : ""}>‹</button>` +
+    Array.from({ length: pages }, (_, i) => `<button type="button" data-p="${i + 1}" ${i + 1 === page ? 'aria-current="page"' : ""}>${i + 1}${badge(i + 1)}</button>`).join("") +
+    `<button type="button" data-p="${page + 1}" aria-label="Next page" ${page === pages ? "disabled" : ""}>›</button>`;
+}
+$("pages").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (b) { page = +b.dataset.p; render(); } });
+$("first").onclick = () => { matchesFirst = !matchesFirst; page = 1; render(); };
+$("nearest").onclick = () => { sort = sort.key === "dist" ? { key: "Name", dir: 1 } : { key: "dist", dir: 1 }; page = 1; render(); };
+
+/* ================= map ================= */
+function baseStyle() {
+  const layer = (id, type, src, filter, paint, more = {}) => ({ id, type, source: "omt", "source-layer": src, ...(filter && { filter }), paint, ...more });
+  const cls = (...c) => ["match", ["get", "class"], c, true, false];
+  const width = (...stops) => ["interpolate", ["exponential", 1.3], ["zoom"], ...stops];
+  const halo = { "text-halo-color": "#041017", "text-halo-width": 1.4 };
+  const name = ["coalesce", ["get", "name_en"], ["get", "name"]];
+  const shield = (id, nets, minzoom, color) => layer(id, "symbol", "transportation_name",
+    ["all", ["has", "ref_length"], ["<=", ["get", "ref_length"], 3], ["match", ["get", "network"], nets, true, false]], { "text-color": color },
+    { minzoom, layout: { "icon-image": ["concat", ["get", "network"], "_", ["get", "ref_length"]], "icon-rotation-alignment": "viewport", "text-rotation-alignment": "viewport",
+      "symbol-placement": "line", "symbol-spacing": 420, "text-field": ["to-string", ["get", "ref"]], "text-font": ["Noto Sans Bold"], "text-size": 10 } });
+  return {
+    version: 8,
+    sources: { omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
+    sprite: "https://tiles.openfreemap.org/sprites/ofm_f384/ofm",
+    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    layers: [
+      { id: "land", type: "background", paint: { "background-color": "#08242C" } },
+      layer("urban", "fill", "landuse", cls("residential", "commercial", "industrial", "retail"), { "fill-color": "#0B2E37", "fill-opacity": .75 }),
+      layer("green", "fill", "landcover", cls("wood", "grass"), { "fill-color": "#0F3B30", "fill-opacity": .6 }),
+      layer("water", "fill", "water", null, { "fill-color": "#061A26" }),
+      layer("coast", "line", "water", cls("ocean"), { "line-color": "#22D3EE", "line-opacity": .8, "line-width": 1.1 }),
+      layer("street", "line", "transportation", cls("minor", "service"), { "line-color": "#15505D", "line-width": width(12, .4, 18, 7) }, { minzoom: 12 }),
+      layer("road", "line", "transportation", cls("primary", "secondary", "tertiary"), { "line-color": "#176071", "line-opacity": .65, "line-width": width(8, .3, 12, 1.1, 18, 11) }, { minzoom: 8 }),
+      layer("freeway", "line", "transportation", cls("motorway", "trunk"), { "line-color": "#1FA3B8", "line-opacity": .9, "line-width": width(6, .6, 10, 1.5, 18, 15) }),
+      layer("roadname", "symbol", "transportation_name", cls("primary", "secondary", "tertiary", "minor"), { "text-color": "#8CC3D0", ...halo },
+        { minzoom: 13, layout: { "symbol-placement": "line", "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 11 } }),
+      shield("interstate", ["us-interstate"], 8, "#0B1C22"),
+      shield("highway", ["us-highway", "us-state"], 9, "#0B1C22"),
+      layer("town", "symbol", "place", cls("city", "town"), { "text-color": "#CFE8EE", ...halo },
+        { minzoom: 10.75, layout: { "text-field": name, "text-font": ["Noto Sans Bold"], "text-size": 12.5 } }),
+      layer("hood", "symbol", "place", cls("suburb", "neighbourhood", "village"), { "text-color": "#7FB0BF", ...halo },
+        { minzoom: 12.5, layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 11 } })
+    ]
+  };
+}
+
+let map = null, youMarker = null, userMoved = false;
+if (window.L) {
+  map = L.map("map", { zoomControl: false, zoomSnap: 0.5, minZoom: 6, maxZoom: 19 }).setView([33.8, -118.05], 9.5);
+  map.attributionControl.setPrefix(false);
+  // CARTO's dark_all tiles now need an API key, so the basemap is OpenFreeMap (free, no key) in our own colours.
+  try { L.maplibreGL({ style: baseStyle(), attributionControl: false }).addTo(map); }
+  catch (err) { console.warn("Basemap unavailable:", err); }
+  map.attributionControl.addAttribution('<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+  [["LOS ANGELES", 34.03, -118.2], ["LONG BEACH", 33.835, -118.17], ["ORANGE<br>COUNTY", 33.74, -117.66], ["SAN DIEGO", 32.78, -117.08], ["PACIFIC<br>OCEAN", 33.72, -118.68, "sea"]]
+    .forEach(([t, lat, lng, cls]) => L.marker([lat, lng], { interactive: false, keyboard: false, zIndexOffset: -1000, icon: L.divIcon({ className: "region " + (cls || ""), html: `<span>${t}</span>`, iconSize: null }) }).addTo(map));
+
+  const onView = () => {
+    $("map").classList.toggle("near", map.getZoom() >= 11);
+    const y = map.getSize().y / 2, perPx = map.distance(map.containerPointToLatLng([0, y]), map.containerPointToLatLng([100, y])) / 160934.4;
+    const nice = [200, 100, 40, 20, 10, 4, 2, 1, .4, .2, .1, .04].find(m => m / perPx <= 185) || .02, w = nice / perPx;
+    $("scale").innerHTML = `<div class="nums" style="width:${w}px">${[0, .25, .5, 1].map(f => `<span style="left:${f * 100}%">${+(nice * f).toFixed(3)}${f === 1 ? " mi" : ""}</span>`).join("")}</div><div class="rule" style="width:${w}px"></div>`;
+  };
+  map.on("zoomend moveend resize", onView); onView();
+  ["mousedown", "wheel", "touchstart"].forEach(ev => $("mapPanel").addEventListener(ev, () => userMoved = true, { passive: true }));
+  new ResizeObserver(() => map.invalidateSize()).observe($("mapPanel"));
+  $("zoomIn").onclick = () => map.zoomIn(1);
+  $("zoomOut").onclick = () => map.zoomOut(1);
+} else {
+  $("map").innerHTML = `<p style="padding:100px 20px;text-align:center">The map could not be downloaded. The table still works.</p>`;
+}
+$("full").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("mapPanel").requestFullscreen?.();
+
+/* Nominatim allows one request per second, so every lookup goes through this queue. */
+let lastCall = Promise.resolve();
+function nominatim(path, params) {
+  const run = lastCall.then(async () => {
+    const res = await fetch(`https://nominatim.openstreetmap.org/${path}?${new URLSearchParams({ format: "jsonv2", "accept-language": "en", ...params })}`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  });
+  lastCall = run.catch(() => {}).then(() => new Promise(done => setTimeout(done, 1100)));
+  return run;
+}
+
+async function geocode(r) {
+  const cache = store.get(KEY.geo, {}), key = [r.Name, r.Address, r.Area, r.City].join("|").toLowerCase();
+  if (cache[key]) return cache[key];
+  const place = `${r.City}, CA`, street = r.Address.replace(/,?\s*\b(ste|suite|unit|apt)\b\.?\s*[\w-]+|,?\s*#\s*[\w-]+/ig, "");
+  const eats = ["restaurant", "bar", "cafe", "pub", "fast_food", "nightclub", "food_court"];
+  const tries = [
+    street && { q: street, ok: x => x.address?.house_number },      // a street-only match can be a mile or more off
+    { q: `${r.Name}, ${place}`, ok: x => eats.includes(x.type) },   // a park or street with a similar name doesn't count
+    r.Area && { q: `${r.Area}, ${place}`, approx: true },
+    street && { q: street, approx: true },
+    r.City && { q: place, approx: true }
+  ].filter(Boolean);
+  const found = {};
+  for (const t of tries) {
+    found[t.q] ??= await nominatim("search", { q: t.q, countrycodes: "us", limit: 3, addressdetails: 1 });
+    const hit = found[t.q].find(x => !t.ok || t.ok(x));
+    if (hit) {
+      const g = { lat: +hit.lat, lng: +hit.lon, approx: !!t.approx }, latest = store.get(KEY.geo, {});
+      latest[key] = g; store.set(KEY.geo, latest);
+      return g;
+    }
+  }
+  return null;
+}
+
+let pinRun = 0;
+const pinLayer = map && L.layerGroup().addTo(map);
+async function loadPins() {
+  if (!map) return;
+  const run = ++pinRun, mine = rows;
+  pinLayer.clearLayers();
+  let failed = 0;
+  for (const r of mine) {
+    let g = null;
+    try { g = await geocode(r); } catch { /* offline or refused: retried on next load */ }
+    if (run !== pinRun) return;
+    if (!g) { failed++; continue; }
+    r.geo = g; addPin(r); render();
+  }
+  const pts = mine.filter(r => r.geo).map(r => [r.geo.lat, r.geo.lng]);
+  if (pts.length && !userMoved && !me) map.fitBounds(pts, { paddingTopLeft: [60, 30], paddingBottomRight: [60, 30], maxZoom: 10 });
+  if (failed) toast(`${failed} of ${mine.length} restaurants could not be placed on the map. Reload to try again.`);
+}
+
+function addPin(r) {
+  // Spots at the same address fan out a few pixels so each can be clicked.
+  const n = rows.filter(o => o !== r && o.marker && map.distance(o.geo, r.geo) < 60).length;
+  const dx = n ? Math.round(Math.cos(n * 2.1) * 13) : 0, dy = n ? Math.round(Math.sin(n * 2.1) * 13) : 0;
+  r.marker = L.marker(r.geo, { title: r.Name, alt: r.Name, icon: L.divIcon({ className: "pin", html: "<i></i>", iconSize: [26, 26], iconAnchor: [13 - dx, 13 - dy], popupAnchor: [dx, dy - 8] }) })
+    .bindPopup(() => popup(r), { autoPanPaddingTopLeft: [60, 12], autoPanPaddingBottomRight: [60, 12], maxWidth: 260 })
+    .on("mouseover", () => hot(r, true)).on("mouseout", () => hot(r, false))
+    .on("popupopen", () => { if (selected !== r) select(r); })
+    .addTo(pinLayer);
+}
+function popup(r) {
+  return `<div class="pop"><b>${esc(r.Name)}</b>${esc(r["Location Label"])}
+    <div class="line">${r.Price ? `<span class="price">${esc(r.Price)}</span>` : ""}<span class="pill ${isVetted(r) ? "yes" : ""}">${isVetted(r) ? "✓ VETTED" : "NOT VETTED"}</span></div>
+    ${me ? `<div class="note">DIST ${miles(r)}</div>` : ""}${r.geo.approx ? `<div class="note">Approximate pin${r.Address ? "" : ": add an Address in Excel for the exact spot"}</div>` : ""}</div>`;
+}
+function stylePin(r, state) {
+  const el = r.marker?.getElement();
+  if (!el) return;
+  el.classList.toggle("match", state.match);
+  el.classList.toggle("miss", state.miss);
+  el.classList.toggle("hot", r === selected);
+  r.marker.setZIndexOffset(r === selected ? 1000 : state.match ? 500 : 0);
+}
+
+/* ================= my location ================= */
+function distance(r) {
+  if (!me || !r.geo) return null;
+  const rad = d => d * Math.PI / 180, dLat = rad(r.geo.lat - me.lat), dLng = rad(r.geo.lng - me.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(me.lat)) * Math.cos(rad(r.geo.lat)) * Math.sin(dLng / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+const miles = r => (r.geo?.approx ? "~" : "") + distance(r).toFixed(1) + " mi";
+
+function locate() {
+  if (!navigator.geolocation) return toast("This browser can't share your location.");
+  $("locBtn").setAttribute("aria-busy", "true");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    $("nearest").hidden = false;
+    if (map) {
+      youMarker?.remove();
+      youMarker = L.marker(me, { title: "You are here", zIndexOffset: 2000, icon: L.divIcon({ className: "you", html: "<i></i>", iconSize: [22, 22] }) }).bindPopup("You are here").addTo(map);
+      map.setView(me, 12);
+    }
+    render();
+    try {
+      const a = (await nominatim("reverse", { lat: me.lat, lon: me.lng, zoom: 18 })).address || {};
+      const st = (a["ISO3166-2-lvl4"] || "").split("-")[1] || a.state || "";
+      address = [[a.house_number, a.road].filter(Boolean).join(" "), a.city || a.town || a.village || a.suburb || a.county, `${st} ${a.postcode || ""}`.trim()].filter(Boolean).join(", ");
+      render();
+    } catch { toast("Found you on the map, but the street address lookup didn't respond."); }
+    $("locBtn").removeAttribute("aria-busy");
+  }, err => {
+    $("locBtn").removeAttribute("aria-busy");
+    toast(err.code === 1 ? "Location is blocked. Allow it in the browser's site settings to use this." : "Couldn't get your location. Try again in a moment.");
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+$("locBtn").onclick = $("mapLoc").onclick = locate;
+
+/* ================= misc ================= */
+let toastTimer;
+function toast(msg) {
+  $("toast").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), 6500);
+}
+const tick = () => $("clock").textContent = new Date().toLocaleTimeString("en-GB");
+tick(); setInterval(tick, 1000);
+
+boot();
 </script>
 </body>
 </html>
